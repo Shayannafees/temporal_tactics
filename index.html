@@ -1,260 +1,318 @@
 <!DOCTYPE html>
 <html>
 <head>
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Synapse Sculptor</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Temporal Tactics</title>
     <style>
         body {
             margin: 0;
-            overflow: hidden;
-            background: #1a1a2e;
+            padding: 0;
+            background: #1a1a1a;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
             font-family: Arial, sans-serif;
         }
-        #gameCanvas {
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
+        #gameContainer {
+            position: relative;
+            width: 800px;
+            height: 600px;
+            max-width: 100%;
+            max-height: 100vh;
         }
-        .ui-overlay {
-            position: absolute;
-            color: #f5f5f5;
-            padding: 20px;
-            pointer-events: none;
-        }
-        .menu {
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            background: rgba(26, 26, 46, 0.9);
-            padding: 20px;
-            border-radius: 10px;
-            text-align: center;
-            color: #f5f5f5;
-            display: none;
-        }
-        .menu button {
-            background: #4a90e2;
-            border: none;
-            color: white;
-            padding: 10px 20px;
-            margin: 5px;
-            border-radius: 5px;
-            cursor: pointer;
-        }
-        .menu button:hover {
-            background: #357abd;
+        canvas {
+            display: block;
+            margin: 0 auto;
         }
     </style>
 </head>
 <body>
-    <canvas id="gameCanvas"></canvas>
-    <div id="ui-overlay" class="ui-overlay"></div>
-    <div id="menu" class="menu">
-        <h2>Synapse Sculptor</h2>
-        <button id="startGame">Start Game</button>
-        <button id="tutorial">Tutorial</button>
-    </div>
-    <script>
-        // Game constants
-        const CANVAS_WIDTH = 800;
-        const CANVAS_HEIGHT = 600;
-        const NEURON_RADIUS = 20;
-        const COLORS = {
-            background: '#1a1a2e',
-            neuron: '#ffffff',
-            synapse: '#4a90e2',
-            success: '#2ecc71',
-            warning: '#f1c40f',
-            error: '#e74c3c'
+<div id="gameContainer"></div>
+<script>
+// Game configuration and constants
+const CONFIG = {
+    width: 800,
+    height: 600,
+    backgroundColor: '#1a1a1a',
+    gridSize: { x: 6, y: 4 },
+    cellSize: 80,
+    colors: {
+        primary: '#4A90E2',
+        secondary: '#50E3C2',
+        tertiary: '#F5A623',
+        danger: '#D0021B',
+        ui: '#2C3E50'
+    }
+};
+
+// Main game class
+class TemporalTactics {
+    constructor() {
+        this.game = null;
+        this.currentTimeline = 0;
+        this.timelines = [];
+        this.units = [];
+        this.selected = null;
+        this.init();
+    }
+
+    init() {
+        // Create game canvas
+        const canvas = document.createElement('canvas');
+        canvas.width = CONFIG.width;
+        canvas.height = CONFIG.height;
+        document.getElementById('gameContainer').appendChild(canvas);
+        
+        // Initialize game context
+        const ctx = canvas.getContext('2d');
+        this.ctx = ctx;
+        
+        // Setup input handlers
+        canvas.addEventListener('click', (e) => this.handleClick(e));
+        canvas.addEventListener('touchstart', (e) => this.handleTouch(e));
+        
+        // Initialize game state
+        this.initializeTimelines();
+        this.initializeUnits();
+        
+        // Start game loop
+        requestAnimationFrame(() => this.gameLoop());
+    }
+
+    initializeTimelines() {
+        // Create 3 initial timelines
+        for(let i = 0; i < 3; i++) {
+            this.timelines.push({
+                id: i,
+                grid: this.createGrid(),
+                stability: 100,
+                units: []
+            });
+        }
+    }
+
+    createGrid() {
+        const grid = [];
+        for(let y = 0; y < CONFIG.gridSize.y; y++) {
+            grid[y] = [];
+            for(let x = 0; x < CONFIG.gridSize.x; x++) {
+                grid[y][x] = {
+                    type: 'empty',
+                    unit: null
+                };
+            }
+        }
+        return grid;
+    }
+
+    initializeUnits() {
+        // Add initial units to first timeline
+        this.addUnit('soldier', 0, 0, 0);
+        this.addUnit('historical', 2, 0, 0);
+        this.addUnit('machine', 5, 0, 0);
+    }
+
+    addUnit(type, x, y, timeline) {
+        const unit = {
+            type,
+            x,
+            y,
+            timeline,
+            health: type === 'historical' ? 150 : 100,
+            ap: 3
         };
+        this.units.push(unit);
+        this.timelines[timeline].units.push(unit);
+    }
 
-        // Game state
-        let gameState = 'menu';
-        let canvas, ctx;
-        let neurons = [];
-        let synapses = [];
-        let selectedNeuron = null;
-        let energy = 100;
-        let currentLevel = 0;
-        let score = 0;
+    gameLoop() {
+        this.update();
+        this.render();
+        requestAnimationFrame(() => this.gameLoop());
+    }
 
-        // Initialize game
-        function init() {
-            canvas = document.getElementById('gameCanvas');
-            ctx = canvas.getContext('2d');
-            
-            // Set canvas size
-            resizeCanvas();
-            window.addEventListener('resize', resizeCanvas);
+    update() {
+        // Update game logic
+        this.updateUnits();
+        this.checkVictoryConditions();
+    }
 
-            // Event listeners
-            canvas.addEventListener('mousedown', handleMouseDown);
-            canvas.addEventListener('mousemove', handleMouseMove);
-            canvas.addEventListener('mouseup', handleMouseUp);
-            canvas.addEventListener('touchstart', handleTouch);
-            canvas.addEventListener('touchmove', handleTouch);
-            canvas.addEventListener('touchend', handleTouch);
+    updateUnits() {
+        this.units.forEach(unit => {
+            // Basic unit updates
+            if(unit.health <= 0) {
+                this.removeUnit(unit);
+            }
+        });
+    }
 
-            document.getElementById('startGame').addEventListener('click', startGame);
-            document.getElementById('tutorial').addEventListener('click', showTutorial);
+    render() {
+        // Clear canvas
+        this.ctx.fillStyle = CONFIG.backgroundColor;
+        this.ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
 
-            showMenu();
-            gameLoop();
-        }
+        // Render current timeline
+        this.renderTimeline(this.currentTimeline);
+        
+        // Render UI
+        this.renderUI();
+        
+        // Render units
+        this.renderUnits();
+    }
 
-        function resizeCanvas() {
-            const scale = Math.min(window.innerWidth / CANVAS_WIDTH, window.innerHeight / CANVAS_HEIGHT);
-            canvas.width = CANVAS_WIDTH * scale;
-            canvas.height = CANVAS_HEIGHT * scale;
-            ctx.scale(scale, scale);
-        }
+    renderTimeline(index) {
+        const timeline = this.timelines[index];
+        const gridOffsetX = 50;
+        const gridOffsetY = 100;
 
-        function showMenu() {
-            document.getElementById('menu').style.display = 'block';
-            gameState = 'menu';
-        }
-
-        function startGame() {
-            document.getElementById('menu').style.display = 'none';
-            gameState = 'playing';
-            setupLevel(currentLevel);
-        }
-
-        function showTutorial() {
-            // Tutorial implementation
-            alert("Create neural networks by connecting neurons. Click to select, drag to connect.");
-        }
-
-        function setupLevel(level) {
-            neurons = [];
-            synapses = [];
-            energy = 100;
-            
-            // Add initial neurons based on level
-            for(let i = 0; i < 3 + level; i++) {
-                addNeuron(
-                    Math.random() * CANVAS_WIDTH,
-                    Math.random() * CANVAS_HEIGHT
+        // Draw grid
+        this.ctx.strokeStyle = CONFIG.colors.primary;
+        for(let y = 0; y < CONFIG.gridSize.y; y++) {
+            for(let x = 0; x < CONFIG.gridSize.x; x++) {
+                this.ctx.strokeRect(
+                    gridOffsetX + x * CONFIG.cellSize,
+                    gridOffsetY + y * CONFIG.cellSize,
+                    CONFIG.cellSize,
+                    CONFIG.cellSize
                 );
             }
         }
+    }
 
-        function addNeuron(x, y) {
-            neurons.push({
-                x: x,
-                y: y,
-                type: 'processing',
-                state: 0,
-                threshold: 0.5
-            });
-        }
+    renderUI() {
+        // Draw timeline info
+        this.ctx.fillStyle = CONFIG.colors.ui;
+        this.ctx.font = '20px Arial';
+        this.ctx.fillText(`Timeline ${this.currentTimeline + 1}`, 50, 50);
+        this.ctx.fillText(`Stability: ${this.timelines[this.currentTimeline].stability}%`, 200, 50);
+    }
 
-        function drawNeuron(neuron) {
-            ctx.beginPath();
-            ctx.arc(neuron.x, neuron.y, NEURON_RADIUS, 0, Math.PI * 2);
-            ctx.fillStyle = neuron === selectedNeuron ? COLORS.warning : COLORS.neuron;
-            ctx.fill();
-            ctx.strokeStyle = COLORS.synapse;
-            ctx.stroke();
-        }
+    renderUnits() {
+        const gridOffsetX = 50;
+        const gridOffsetY = 100;
 
-        function drawSynapse(synapse) {
-            ctx.beginPath();
-            ctx.moveTo(synapse.from.x, synapse.from.y);
-            ctx.lineTo(synapse.to.x, synapse.to.y);
-            ctx.strokeStyle = COLORS.synapse;
-            ctx.lineWidth = synapse.strength * 5;
-            ctx.stroke();
-        }
-
-        function handleMouseDown(e) {
-            const rect = canvas.getBoundingClientRect();
-            const x = (e.clientX - rect.left) * (CANVAS_WIDTH / rect.width);
-            const y = (e.clientY - rect.top) * (CANVAS_HEIGHT / rect.height);
-            
-            selectedNeuron = neurons.find(n => 
-                Math.hypot(n.x - x, n.y - y) < NEURON_RADIUS
-            );
-        }
-
-        function handleMouseMove(e) {
-            if(selectedNeuron && gameState === 'playing') {
-                const rect = canvas.getBoundingClientRect();
-                selectedNeuron.x = (e.clientX - rect.left) * (CANVAS_WIDTH / rect.width);
-                selectedNeuron.y = (e.clientY - rect.top) * (CANVAS_HEIGHT / rect.height);
-            }
-        }
-
-        function handleMouseUp() {
-            selectedNeuron = null;
-        }
-
-        function handleTouch(e) {
-            e.preventDefault();
-            const touch = e.touches[0];
-            if(touch) {
-                const mouseEvent = new MouseEvent(e.type === 'touchstart' ? 'mousedown' : 
-                                                e.type === 'touchmove' ? 'mousemove' : 
-                                                'mouseup',
-                                                {clientX: touch.clientX, clientY: touch.clientY});
-                canvas.dispatchEvent(mouseEvent);
-            }
-        }
-
-        function update() {
-            if(gameState !== 'playing') return;
-
-            // Update network state
-            neurons.forEach(neuron => {
-                neuron.state = Math.max(0, Math.min(1, neuron.state + 0.01));
-            });
-
-            // Check win condition
-            if(checkWinCondition()) {
-                currentLevel++;
-                if(currentLevel >= 3) {
-                    gameState = 'game_over';
-                    showMenu();
-                } else {
-                    setupLevel(currentLevel);
+        this.units.forEach(unit => {
+            if(unit.timeline === this.currentTimeline) {
+                const x = gridOffsetX + unit.x * CONFIG.cellSize + CONFIG.cellSize/2;
+                const y = gridOffsetY + unit.y * CONFIG.cellSize + CONFIG.cellSize/2;
+                
+                this.ctx.beginPath();
+                switch(unit.type) {
+                    case 'soldier':
+                        this.ctx.arc(x, y, 20, 0, Math.PI * 2);
+                        break;
+                    case 'historical':
+                        this.drawStar(x, y, 5, 20, 10);
+                        break;
+                    case 'machine':
+                        this.drawDiamond(x, y, 20);
+                        break;
                 }
+                this.ctx.fillStyle = unit === this.selected ? CONFIG.colors.secondary : CONFIG.colors.primary;
+                this.ctx.fill();
+            }
+        });
+    }
+
+    drawStar(cx, cy, spikes, outerRadius, innerRadius) {
+        let rot = Math.PI / 2 * 3;
+        let x = cx;
+        let y = cy;
+        let step = Math.PI / spikes;
+
+        this.ctx.beginPath();
+        this.ctx.moveTo(cx, cy - outerRadius);
+        for(let i = 0; i < spikes; i++) {
+            x = cx + Math.cos(rot) * outerRadius;
+            y = cy + Math.sin(rot) * outerRadius;
+            this.ctx.lineTo(x, y);
+            rot += step;
+
+            x = cx + Math.cos(rot) * innerRadius;
+            y = cy + Math.sin(rot) * innerRadius;
+            this.ctx.lineTo(x, y);
+            rot += step;
+        }
+        this.ctx.lineTo(cx, cy - outerRadius);
+        this.ctx.closePath();
+    }
+
+    drawDiamond(x, y, size) {
+        this.ctx.beginPath();
+        this.ctx.moveTo(x, y - size);
+        this.ctx.lineTo(x + size, y);
+        this.ctx.lineTo(x, y + size);
+        this.ctx.lineTo(x - size, y);
+        this.ctx.closePath();
+    }
+
+    handleClick(e) {
+        const rect = e.target.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        this.handleInput(x, y);
+    }
+
+    handleTouch(e) {
+        e.preventDefault();
+        const rect = e.target.getBoundingClientRect();
+        const x = e.touches[0].clientX - rect.left;
+        const y = e.touches[0].clientY - rect.top;
+        this.handleInput(x, y);
+    }
+
+    handleInput(x, y) {
+        // Convert coordinates to grid position
+        const gridX = Math.floor((x - 50) / CONFIG.cellSize);
+        const gridY = Math.floor((y - 100) / CONFIG.cellSize);
+
+        if(gridX >= 0 && gridX < CONFIG.gridSize.x && 
+           gridY >= 0 && gridY < CONFIG.gridSize.y) {
+            // Check for unit selection
+            const unit = this.units.find(u => 
+                u.timeline === this.currentTimeline && 
+                u.x === gridX && 
+                u.y === gridY
+            );
+
+            if(unit) {
+                this.selected = unit;
+            } else if(this.selected) {
+                // Move selected unit
+                this.moveUnit(this.selected, gridX, gridY);
+                this.selected = null;
             }
         }
+    }
 
-        function checkWinCondition() {
-            // Simple win condition: all neurons activated
-            return neurons.every(n => n.state > n.threshold);
+    moveUnit(unit, x, y) {
+        // Check if move is valid
+        const distance = Math.abs(unit.x - x) + Math.abs(unit.y - y);
+        if(distance <= 2 && unit.ap >= distance) {
+            unit.x = x;
+            unit.y = y;
+            unit.ap -= distance;
         }
+    }
 
-        function draw() {
-            // Clear canvas
-            ctx.fillStyle = COLORS.background;
-            ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    checkVictoryConditions() {
+        // TODO: Implement victory conditions
+    }
 
-            // Draw synapses
-            synapses.forEach(drawSynapse);
+    removeUnit(unit) {
+        const timeline = this.timelines[unit.timeline];
+        timeline.units = timeline.units.filter(u => u !== unit);
+        this.units = this.units.filter(u => u !== unit);
+    }
+}
 
-            // Draw neurons
-            neurons.forEach(drawNeuron);
-
-            // Draw UI
-            ctx.fillStyle = '#f5f5f5';
-            ctx.font = '20px Arial';
-            ctx.fillText(`Energy: ${energy}`, 20, 30);
-            ctx.fillText(`Level: ${currentLevel + 1}`, 20, 60);
-            ctx.fillText(`Score: ${score}`, 20, 90);
-        }
-
-        function gameLoop() {
-            update();
-            draw();
-            requestAnimationFrame(gameLoop);
-        }
-
-        // Start game
-        window.onload = init;
-    </script>
+// Start game when page loads
+window.onload = () => {
+    new TemporalTactics();
+};
+</script>
 </body>
 </html>
